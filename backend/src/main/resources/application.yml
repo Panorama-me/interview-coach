@@ -1,0 +1,28 @@
+server:
+  address: 127.0.0.1
+  port: ${INTERVIEW_PORT:8090}
+  error:
+    include-message: never
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 2
+  datasource:
+    url: ${INTERVIEW_DB_URL:jdbc:postgresql://127.0.0.1:55432/interview_coach}
+    username: ${INTERVIEW_DB_USER:interview}
+    password: ${INTERVIEW_DB_PASSWORD:interview_local}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+interview:
+  bailian:
+    api-key: ${DASHSCOPE_API_KEY:}
+    workspace-id: ${DASHSCOPE_WORKSPACE_ID:}
+    base-url: ${DASHSCOPE_BASE_URL:}
+    dialogue-model: ${INTERVIEW_CHAT_MODEL:qwen3.8-flash}
+    report-model: ${INTERVIEW_REPORT_MODEL:qwen3.7-plus}
+    embedding-model: ${INTERVIEW_EMBEDDING_MODEL:qwen3.7-text-embedding-flash}
+    asr-model: ${INTERVIEW_ASR_MODEL:qwen3-asr-flash}
+    tts-model: ${INTERVIEW_TTS_MODEL:qwen3-tts-flash}
