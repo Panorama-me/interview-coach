@@ -1,10 +1,18 @@
 # 面试练习室
 
-面向计算机专业学生的 AI 模拟面试与能力提升系统，按第十七届服创大赛 A05 赛题设计。系统覆盖 **Java 后端**和 **Web 前端**两个岗位，各有 20 道题，涵盖技术知识、项目深挖、场景分析和行为面试。学生可以用文字或语音作答，查看带原话和知识库引用的报告，再按短板进行专项复练。
+面向计算机专业学生的 AI 模拟面试与能力提升系统，按第十七届服创大赛 A05 赛题设计。系统覆盖 **Java 后端**和 **Web 前端**两个岗位，各有 50 道题，涵盖技术知识、项目深挖、场景分析和行为面试。学生可以用文字或语音作答，查看带原话和知识库引用的报告，再按短板进行专项复练。
 
-**技术栈**　Vue 3 · Vite · Java 21 · Spring Boot · PostgreSQL 17 · pgvector · Flyway · 阿里云百炼
+**技术栈**　Vue 3 · ECharts · Vite · Java 21 · Spring Boot · PostgreSQL 17 · pgvector · Flyway · 阿里云百炼
 
 [快速启动](#快速启动) · [代码架构](#代码架构) · [数据流](#数据流) · [数据库与会话状态](#数据库与会话状态) · [API 接口](#api-接口) · [开发和验证](#开发和验证) · [答辩讲解顺序](#答辩讲解顺序)
+
+## 练习指南
+
+- 从首页选择岗位，在准备页选择自适应、标准、专项或压力模式。标准面试按四类题型各选一题，专项只练一个考点。自适应优先照顾同岗位弱项，压力模式会要求补充验证依据。难度是选题偏好，具体题目以面试页为准。
+- 可粘贴已去掉个人信息的项目经历（最多 3000 字）。提交后会发送给百炼，数据库保存模型提炼的项目摘要与匹配考点。请自行删去隐私，摘要也可能残留个人信息。
+- 选择 10、20 或 30 分钟。创建后开始计时，离开页面也计时。超时后提交当前回答便结束。选择文字会隐藏录音按钮，语音和混合均支持校对或直接输入。播报默认开启，可以手动关闭。
+- 报告支持展开主答与追问，查看原话、参考答案和判断依据。可用「打印 / 保存 PDF」导出，也可重答原题或换同考点的题。成长记录显示最近两次作答摘录、均分和一周复练建议。
+- 访客按浏览器 Cookie 区分。创建本地账户可在连接同一数据库的浏览器间继续练习，退出即回到原访客记录。两类记录分开保存。默认只监听回环地址，适合个人本地课设。请勿作为公网账户服务直接开放。
 
 ## 快速启动
 
@@ -12,9 +20,13 @@
 
 1. 将 `.env.example` 复制为 `.env.local`。使用华北 2（北京）的普通百炼 API Key 时，仅需填写 `DASHSCOPE_API_KEY`。需要业务空间专属域名时填写 `DASHSCOPE_WORKSPACE_ID`，也可填写只含协议和域名的 `DASHSCOPE_BASE_URL`。
 2. 双击 [start.cmd](start.cmd)。脚本会准备 PostgreSQL 和 pgvector、构建前后端并打开浏览器。默认访问 [本地工作台](http://127.0.0.1:8090/)。
-3. 选择岗位或在知识库进入专项练习，完成作答后查看报告。修改本机模型配置后，在项目根目录执行 `.\start.cmd -SkipBuild -Restart` 重新加载。
+3. 选择岗位进入准备页，或在知识库点「练习这道题」，完成作答后查看报告。修改本机模型配置后，在项目根目录执行 `.\start.cmd -SkipBuild -Restart` 重新加载。
 
-重复启动会复用正在运行的本项目实例。首选端口被其他程序占用时，脚本会尝试随后的 10 个端口。启动日志在 `.runtime/backend-<端口>.log` 和对应的 `.error.log` 中。
+从旧版更新后运行 `.\start.cmd -Restart`，让脚本重新构建。Flyway V3 在原库追加账户、计划、决策和转写版本。修改后的知识条目会重新建立向量索引，可能产生百炼用量。
+
+重复启动时，脚本会先检查并按需启动本机便携版 PostgreSQL，再通过 `/api/status` 确认后端能读取知识库，随后复用已有实例。若设置了 `INTERVIEW_DB_URL`，请确保对应的外部数据库已启动。首选端口被其他程序占用时，脚本会尝试随后的 10 个端口。
+
+启动窗口会显示当前步骤。若停在数据库检查，查看 `%LOCALAPPDATA%\InterviewCoach\postgres.log`。若后端健康检查超时，查看 `.runtime/backend-<端口>.log` 和对应的 `.error.log`。确认数据库正常后，可运行 `.\start.cmd -Restart -SkipBuild` 重启现有后端。
 
 | 配置项 | 默认值或用途 |
 | --- | --- |
@@ -44,7 +56,10 @@ flowchart LR
 interview-coach/
 ├─ frontend/
 │  ├─ src/App.vue                    # 主导航、页面切换、应用初始化
-│  ├─ src/views/                     # 首页、面试会话、报告、历史、知识库
+│  ├─ src/views/                     # 首页、准备、会话、报告、成长、知识库
+│  ├─ src/AccountMenu.vue            # 本地账户登录、注册和退出
+│  ├─ src/Radar.vue                  # 按需加载的能力雷达图
+│  ├─ src/live.js + public/pcm.js    # 字幕连接和 PCM 分帧
 │  ├─ src/api.js                     # 同源 REST 请求与错误处理
 │  ├─ src/useInterviewAudio.js       # 录音、转写和麦克风资源释放
 │  ├─ src/useQuestionSpeech.js       # 当前题自动播报、播放状态和浏览器回退
@@ -57,6 +72,11 @@ interview-coach/
 │  ├─ src/main/java/cn/interview/coach/
 │  │  ├─ InterviewApplication.java  # Spring Boot 入口与调度启用
 │  │  ├─ InterviewApi.java          # REST 接口、参数校验、浏览器身份
+│  │  ├─ Accounts.java              # 账户、密码校验和会话身份
+│  │  ├─ Training.java              # 历史画像、经历提取、选题与调难度
+│  │  ├─ InterviewAgent.java        # 证据检索、工具选择和八种面试动作
+│  │  ├─ LiveCaptions.java          # 同源 WebSocket、百炼实时字幕
+│  │  ├─ Progress.java              # SSE 进度通知
 │  │  ├─ Interviews.java            # 会话状态、作答事务、语音入口和历史
 │  │  ├─ Catalog.java               # 岗位量表、题库导入、向量索引和混合检索
 │  │  ├─ ReportJobs.java            # 任务领取、评分校验、报告与复练计划
@@ -72,21 +92,22 @@ interview-coach/
 
 | 前端页面 | 数据与组件职责 |
 | --- | --- |
-| [HomeView](frontend/src/views/HomeView.vue) | 显示岗位和最近练习，通过 `App.vue` 创建面试 |
+| [HomeView](frontend/src/views/HomeView.vue) | 显示岗位、近期练习与复练入口 |
+| [PrepareView](frontend/src/views/PrepareView.vue) | 面试选项、项目经历、麦克风检查和试听 |
 | [SessionView](frontend/src/views/SessionView.vue) | 按会话 ID 读取进度，根据会话状态切换答题表单和报告，并在等待报告时轮询 |
 | [InterviewForm](frontend/src/views/InterviewForm.vue) | 管理当前回答和请求号，提交文字或已校对的录音转写 |
 | [ReportView](frontend/src/views/ReportView.vue) | 展示评分、原话、知识库依据、语音指标和专项复练入口 |
 | [HistoryView](frontend/src/views/HistoryView.vue) | 按岗位与评分维度查看成长趋势，通过历史记录恢复会话 |
 | [KnowledgeView](frontend/src/views/KnowledgeView.vue) | 读取岗位知识条目、浏览参考资料、更新向量索引 |
 
-后端可以从 [InterviewApi.java](backend/src/main/java/cn/interview/coach/InterviewApi.java) 开始读。控制器验证输入，将会话和知识库请求分别交给 [Interviews.java](backend/src/main/java/cn/interview/coach/Interviews.java) 与 [Catalog.java](backend/src/main/java/cn/interview/coach/Catalog.java)。面试结束后，[ReportJobs.java](backend/src/main/java/cn/interview/coach/ReportJobs.java) 从数据库领取待评估任务。业务模块用 Spring JDBC 访问 PostgreSQL，统一通过 `Bailian.java` 调用模型。
+后端可以从 [InterviewApi.java](backend/src/main/java/cn/interview/coach/InterviewApi.java) 开始读。控制器验证输入，将会话和知识库请求分别交给 [Interviews.java](backend/src/main/java/cn/interview/coach/Interviews.java) 与 [Catalog.java](backend/src/main/java/cn/interview/coach/Catalog.java)。面试结束后，[ReportJobs.java](backend/src/main/java/cn/interview/coach/ReportJobs.java) 从数据库领取待评估任务。业务模块用 Spring JDBC 访问 PostgreSQL，通过 `Bailian.java` 发起模型 HTTP 请求，实时识别由 `LiveCaptions.java` 转接。
 
 ## 数据流
 
 ### 1. 初始化、开始面试与恢复进度
 
 1. `App.vue` 读取 `GET /api/status` 和 `GET /api/roles`。第一次访问状态接口时，服务端为当前浏览器设置 HttpOnly 的 `interview_owner` Cookie，用于查询本机匿名练习记录。
-2. 选择岗位时，前端发送 `POST /api/sessions`，包含 `role` 和可选的 `topic`。正式面试从该岗位的题库生成四道主问题，涵盖四种题型。专项面试只选指定考点。
+2. 在准备页点击进入面试时，前端发送 `POST /api/sessions`，包含岗位、模式、风格、时长、输入偏好、选填经历与考点。正式面试从该岗位的题库生成四道主问题，涵盖四种题型。专项面试只选指定考点。
 3. 后端将题目顺序、当前题、轮次和版本号写入 `interview_session`，前端使用返回的 ID 进入 `#session/{id}`。刷新后，`SessionView.vue` 调用 `GET /api/sessions/{id}`，用数据库里的状态恢复页面。
 
 ### 2. 文字作答与动态追问
@@ -102,7 +123,12 @@ sequenceDiagram
     opt 当前主问题可追问
         Boot->>Boot: 检索同岗位知识和评分要点
         Boot->>Model: 题干、答案、知识和最近作答
-        Model-->>Boot: FOLLOW_UP 或 NEXT
+        Model-->>Boot: 结构化动作、依据、可选工具
+        opt 需要补充资料
+            Boot->>Boot: 执行一次受限只读查询
+            Boot->>Model: 补充工具结果
+            Model-->>Boot: 最终动作
+        end
     end
     Boot->>DB: 锁定会话行并复核版本与请求号
     Boot->>DB: 写本轮作答并推进状态
@@ -111,9 +137,12 @@ sequenceDiagram
 
 `requestId` 为每次作答生成，重试保留原请求号。数据库对 `(session_id, request_id)` 设置唯一约束，重复提交会返回最新会话。`version` 用来防止旧页面重复推进。同一道主问题最多追问一次。对话模型先在事务外提出下一步，后端再短暂锁定会话写入作答，避免在等待模型期间长时间持锁。最后一题结束后自动进入评估。
 
+具体动作规则、上下文范围与工具权限见[详细方案](docs/architecture.md)。处理过程中 `SessionView` 通过 SSE 显示服务端实际完成或开始的步骤。报告完成后才会返回每轮决策摘要，包含考点、工具名和耗时。进度连接中断时会话仍然可以通过 GET 恢复。
+
 ### 3. 录音转写、表达指标与题目播报
 
-- **录音转写**　`useInterviewAudio.js` 使用浏览器麦克风获取录音，`audio.js` 转成 16 kHz、16 位单声道 PCM WAV，以表单字段 `audio` 上传到 `POST /api/sessions/{id}/transcribe`。`AudioMetrics.java` 检查 WAV 格式和时长，并计算长停顿与录音质量。百炼返回转写文本及情感标签，后端结合字符数和音频时长估算语速。
+- **实时字幕**　浏览器 AudioWorklet 每 100 毫秒输出一段 PCM，Spring 校验归属、状态与版本后，通过 WebSocket 转发给百炼。字幕只用于预览。停止录音后提交整段 WAV，预览失败仍可以转写。两路识别会分别产生模型用量。原始录音不写入数据库，转写文字和指标会保存。
+- **录音转写**　`useInterviewAudio.js` 使用浏览器麦克风获取录音，`audio.js` 转成 16 kHz、16 位单声道 PCM WAV，以表单字段 `audio` 上传到 `POST /api/sessions/{id}/transcribe?version=...`。`AudioMetrics.java` 检查 WAV 格式和时长，并计算长停顿与录音质量。百炼返回转写文本及情感标签，后端结合字符数和音频时长估算语速。
 - **校对并提交**　后端把转写和指标写入 `speech_transcript`，向前端返回转写 ID。学生校对后，前端提交最终文字及 `transcriptId`。后端校验该转写属于当前会话且尚未使用，在同一事务内记录使用时间，并把语音指标关联到这轮回答。应用的数据库保存转写及指标，原始音频只用于转写请求。
 - **题目播报**　进入首题、下一题或追问时，前端按会话 ID 和 `version` 请求播报。后端从会话读取当前题，调用百炼语音合成并返回播放地址。页面复用同一轮已取得的地址，播放状态驱动虚拟面试官动效。浏览器限制自动播放时，点击「开启语音播报」即可播放当前题。开始录音、提交或离开答题时，页面停止当前播报。
 
@@ -128,7 +157,7 @@ sequenceDiagram
 
 1. 学生完成最后一题，或在作答后主动结束面试，会话变为 `QUEUED`。面试接口返回会话状态，评分由后台任务执行。`ReportJobs.java` 定时使用 `FOR UPDATE SKIP LOCKED` 从数据库领取任务，将状态变为 `RUNNING`。
 2. 任务按主问题聚合回答和检索证据，使用 JSON Schema 向百炼请求逐轮评分、亮点、待补充项和改进建议。
-3. 后端校验作答编号和 0–100 的分数区间，验证引文与来源。如模型给出的原话无法匹配回答，后端截取真实回答作为展示片段。每项能力先对同一主问题的主答与追问评分取均值，再对各主问题取均值，最后按岗位权重汇总。
+3. 后端校验作答编号和 0–100 的分数区间，验证引文与来源。引语不符、引用缺失或高分证据过短等情况会触发一次复核。复核后引语仍不符或缺少有效引用时报告失败，可手动重试。每项能力先对同一主问题的主答与追问评分取均值，再对各主问题取均值，最后按岗位权重汇总。
 4. 报告写入 `interview_report`，并在同一事务内将会话标记为 `COMPLETE`。页面轮询会话详情，在报告就绪后切换到报告页面。失败时返回 `FAILED` 和错误原因，可重试。任务超过 15 分钟仍在运行时可重新领取，写结果时校验领取版本。
 
 | 评分维度 | Java 后端 | Web 前端 |
@@ -146,11 +175,14 @@ sequenceDiagram
 - `GET /api/sessions` 从会话与报告中返回当前浏览器最近 100 条记录，包含岗位、状态、综合得分与维度得分。前端按所选岗位从已完成记录中绘制最近 10 场的趋势，可切换总分或单项维度。
 - 生成报告时，后端根据当前场次和最近 5 份同岗位报告，按考点统计各场均分。低分考点优先进入计划，最多推荐 3 项，并关联本地学习资料。点击「专项复练」会带着岗位和考点创建单题会话，再走同样的作答与评估流程。
 
+- `Training.profile` 取当前身份、当前岗位的已完成报告，用窗口函数按会话创建时间排列，先求场内考点均分，再求各场平均。考点图展示全部历史，折线只显示近期趋势，周计划取均分最低的至多三项作为练习建议。
+
 ### 百炼调用分工
 
 | 环节 | 默认模型 | 主要输入与输出 |
 | --- | --- | --- |
-| 动态追问 | `qwen3.8-flash` | 题干、评分要点、回答与最近上下文 → 追问或换题指令 |
+| 实时字幕 | `qwen3-asr-flash-realtime` | PCM 流 → 暂定字幕和分句结果 |
+| 简历提取、面试决策 | `qwen3.8-flash` | 题干、评分要点、回答与最近上下文 → 追问或换题指令 |
 | 评分报告 | `qwen3.7-plus` | 逐轮回答、岗位标准、检索证据 → 结构化评分与建议 |
 | 向量化 | `qwen3.7-text-embedding-flash` | 知识条目或查询文本 → 1024 维向量 |
 | 语音识别 | `qwen3-asr-flash` | WAV 音频 → 转写文字和情感标签 |
@@ -164,9 +196,10 @@ Flyway 在启动时应用 [数据库迁移](backend/src/main/resources/db/migrat
 | --- | --- |
 | `question` | 岗位、题型、考点、难度、题干和评分要点 |
 | `knowledge` | 以题目 ID 关联 `question`，保存知识条目、来源、向量和向量模型 |
-| `interview_session` | 浏览器身份、岗位、题序、当前题、追问次数、版本、报告状态和失败原因 |
-| `interview_turn` | 关联会话与题目，保存本轮题干、回答、请求号和语音指标 |
-| `speech_transcript` | 关联会话，保存原始转写文本、指标及使用时间 |
+| `local_account` | 用户名、随机盐和 PBKDF2 密码摘要 |
+| `interview_session` | 用户归属、计划 JSON、岗位、题序、当前题、追问次数、版本、报告状态和失败原因 |
+| `interview_turn` | 关联会话与题目，保存本轮题干、回答、请求号、决策摘要和语音指标 |
+| `speech_transcript` | 关联会话，保存题目版本、原始转写文本、指标及使用时间 |
 | `interview_report` | 以会话 ID 为主键，一场一份报告，保存总分、结构化报告、复练计划及使用的模型 |
 
 ```mermaid
@@ -183,19 +216,25 @@ stateDiagram-v2
 
 ## API 接口
 
-下表的路径均含 `/api` 前缀，`{id}` 是会话 UUID。会话、作答和报告查询沿用当前浏览器的 Cookie。
+下表的路径均含 `/api` 前缀，`{id}` 是会话 UUID。会话、作答和报告查询沿用当前身份的 Cookie。
 
 | 方法与路径 | 输入或用途 |
 | --- | --- |
+| `GET /api/account` | 当前用户名，空字符串表示访客 |
+| `POST /api/account/register`、`/login`、`/logout` | 前两项传 name、password，退出无正文，均在 /api/account 下 |
+| `GET /api/profile/{role}` | 按岗位获取考点及本人练习摘要 |
+| `GET /api/sessions/{id}/events` | EventSource 监听本场处理进度 |
+| `WS /api/live/{id}?version=...` | 实时字幕预览 |
+| `POST /api/voice-test` | 播放固定试听文本 |
 | `GET /api/status` | 本地服务、模型配置和知识库索引状态 |
 | `GET /api/roles` | 岗位说明、技术栈、评分权重 |
 | `GET /api/knowledge/{role}` | 读取指定岗位的知识条目 |
 | `POST /api/knowledge/index` | 更新缺失或向量模型 ID 变化的条目 |
-| `GET /api/sessions` | 查询当前浏览器的练习历史 |
-| `POST /api/sessions` | `role`、可选 `topic`，创建正式面试或专项练习 |
+| `GET /api/sessions` | 查询当前身份的练习历史 |
+| `POST /api/sessions` | `role` 必填，可选 mode、difficulty、style、minutes、input、resume；专项带 topic，指定 questionId 重答或 excludeId 换题 |
 | `GET /api/sessions/{id}` | 当前问题、作答记录、会话版本、状态及已完成报告 |
 | `POST /api/sessions/{id}/answers` | `requestId`、`version`、`text`、可选 `transcriptId` |
-| `POST /api/sessions/{id}/transcribe` | 表单字段 `audio`，上传 WAV 并返回转写 ID |
+| `POST /api/sessions/{id}/transcribe?version=...` | 表单字段 `audio`，上传 WAV 并返回转写 ID |
 | `POST /api/sessions/{id}/speech?version=...` | 根据当前题生成语音播放地址 |
 | `POST /api/sessions/{id}/finish` | 结束作答并提交异步评估 |
 | `POST /api/sessions/{id}/retry` | 重新排队失败的报告任务 |
@@ -220,14 +259,13 @@ npm.cmd run dev
 
 ## 答辩讲解顺序
 
-1. 从 Java 后端的慢接口题开始，提交一条文字回答，展示依据回答生成的追问。对应讲解 `InterviewApi`、会话版本、`requestId` 和数据库事务。
+1. 从知识库的 J01 慢接口题开始，提交一条文字回答，展示依据回答生成的追问。对应讲解 `InterviewApi`、会话版本、`requestId` 和数据库事务。
 2. 用语音补充回答并校对转写，结束面试后打开逐题反馈。对应讲解 WAV 上传、混合检索、后台任务和报告引用校验。
 3. 点击专项复练，完成后进入练习记录查看曲线。打开 Web 前端岗位，比较其题目和评分权重。
 
 ## 课程材料
 
-- [八份项目分工说明 PDF](docs/分工说明/)包含前端与后端数据流、百炼模型选型、语音实现、题库检索、追问与复练规则、架构选型及部署验收。
-- [项目技术说明 PDF](docs/项目技术说明.pdf)涵盖代码分工、面试数据流、Docker 部署和 Spring Boot 源码示例。
+- [项目设计说明书 PDF](output/pdf/面试练习室项目设计说明书.pdf)共 27 页。第 2 页的目录可点击跳转。第 3 至 21 页结合 J01 讲解界面、前后端数据流、事务、选题追问、语音和评分。第 22 至 27 页包含本地部署、测试、八部分分工、接口速查和五分钟演示路线。
 - [项目概要](docs/project-overview.md) · [详细方案](docs/architecture.md) · [现场演示脚本](docs/demo.md)
 - [项目简介 PPT](docs/项目简介.pptx)和[演示视频](docs/项目演示.mp4)展示初版界面，视频使用百炼测试响应。
 - [Java 后端知识库](knowledge-base/java.md) · [Web 前端知识库](knowledge-base/web.md)

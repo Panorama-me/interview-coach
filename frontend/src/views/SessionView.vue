@@ -16,6 +16,17 @@ const working = ref(false)
 const role = computed(() => props.roles.find(item => item.id === session.value?.role))
 const waiting = computed(() => ['QUEUED', 'RUNNING'].includes(session.value?.status))
 const endpoint = '/sessions/' + encodeURIComponent(props.id)
+const events = ref([])
+let stream
+watch(() => session.value?.status, state => {
+  if (!state || ['COMPLETE','FAILED'].includes(state)) {
+    stream?.close()
+    stream = null
+  } else if (!stream) {
+    stream = new EventSource('/api' + endpoint + '/events')
+    stream.onmessage = event => { events.value = [...events.value.slice(-11), event.data] }
+  }
+})
 let timer
 let disposed = false
 
@@ -66,6 +77,7 @@ watch(waiting, pending => {
 onMounted(load)
 onBeforeUnmount(() => {
   disposed = true
+  stream?.close()
   clearTimeout(timer)
 })
 </script>
@@ -75,17 +87,17 @@ onBeforeUnmount(() => {
   <div v-if="error" class="notice" role="alert"><Icon name="info" :size="18" />{{ error }}</div>
   <template v-if="session">
     <div class="page-heading interview-heading">
-      <div><h1>{{ role?.name || session.role }}<span> / {{ session.report ? '评估报告' : '模拟面试' }}</span></h1></div>
+      <h1>{{ role?.name || session.role }}<span> · {{ session.report ? '评估报告' : '模拟面试' }}</span></h1>
       <span class="pill" :class="{ completed: session.status === 'COMPLETE' }">{{ statusNames[session.status] }}</span>
     </div>
-    <InterviewForm v-if="session.status === 'ACTIVE'" :session="session" :role="role" :working="working"
+    <InterviewForm v-if="session.status === 'ACTIVE'" :session="session" :role="role" :events="events" :working="working"
                    @update="update" @finish="changeSession('finish')" />
-    <ReportView v-else-if="session.report" :report="session.report" :turns="session.turns" :starting="starting"
-                @practice="$emit('start', session.role, $event)" />
+    <ReportView v-else-if="session.report" :session="session" :report="session.report" :turns="session.turns" :starting="starting"
+                @practice="$emit('start', session.role, $event.topic, { questionId: $event.questionId, excludeId: $event.excludeId })" />
     <section v-else class="panel state-panel" aria-live="polite">
       <Icon :name="waiting ? 'clock' : 'info'" :size="28" />
       <h2>{{ waiting ? '正在生成面试报告' : '报告生成失败' }}</h2>
-      <p>{{ waiting ? '评估完成后，报告会自动显示。' : (session.jobError || '请稍后重试。') }}</p>
+      <p>{{ waiting ? (events.at(-1) || '评估完成后，报告会自动显示。') : (session.jobError || '请稍后重试。') }}</p>
       <button v-if="!waiting" class="primary" type="button" :disabled="working" @click="changeSession('retry')">
         <Icon name="refresh" :size="17" />重试报告
       </button>

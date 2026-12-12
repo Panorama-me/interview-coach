@@ -39,12 +39,19 @@ class InterviewApi {
     private final Interviews interviews;
     private final Bailian bailian;
 
-    record Start(@NotBlank @Size(max = 12) String role, @Size(max = 80) String topic) {}
+    private final Training training;
+    private final Progress progress;
+
+    record Start(@NotBlank @Size(max = 12) String role, @Size(max = 80) String topic,
+                 String mode, String difficulty, String style, Integer minutes, String input,
+                 @Size(max = 3000) String resume, @Size(max = 20) String questionId, @Size(max = 20) String excludeId) {}
     record Answer(@NotNull UUID requestId, @Min(0) int version, @NotBlank @Size(max = 4500) String text,
                   UUID transcriptId) {}
     record Health(boolean modelConfigured, Catalog.IndexState index, Map<String, String> models) {}
 
-    InterviewApi(Catalog catalog, Interviews interviews, Bailian bailian) {
+    InterviewApi(Catalog catalog, Interviews interviews, Bailian bailian, Training training, Progress progress) {
+        this.training = training;
+        this.progress = progress;
         this.catalog = catalog;
         this.interviews = interviews;
         this.bailian = bailian;
@@ -57,6 +64,23 @@ class InterviewApi {
         return new Health(bailian.configured(), catalog.indexState(), Map.of(
                 "chat", settings.dialogueModel(), "report", settings.reportModel(), "embedding", settings.embeddingModel(),
                 "asr", settings.asrModel(), "tts", settings.ttsModel()));
+    }
+
+    @GetMapping("/profile/{role}")
+    Training.Profile profile(@PathVariable String role, HttpServletRequest request, HttpServletResponse response) {
+        return training.profile(owner(request, response), role);
+    }
+
+    @GetMapping(value = "/sessions/{id}/events", produces = "text/event-stream")
+    org.springframework.web.servlet.mvc.method.annotation.SseEmitter events(
+            @PathVariable UUID id, HttpServletRequest request, HttpServletResponse response) {
+        interviews.session(owner(request, response), id, false);
+        return progress.subscribe(id);
+    }
+
+    @PostMapping("/voice-test")
+    Map<String,String> voiceTest() {
+        return Map.of("url", bailian.synthesize("你好，欢迎来到面试练习室。准备好后，我们就开始。"));
     }
 
     @GetMapping("/roles")
@@ -81,7 +105,7 @@ class InterviewApi {
 
     @PostMapping("/sessions")
     Interviews.Detail start(@Valid @RequestBody Start input, HttpServletRequest request, HttpServletResponse response) {
-        return interviews.start(owner(request, response), input.role(), input.topic());
+        return interviews.start(owner(request, response), input);
     }
 
     @GetMapping("/sessions/{id}")
@@ -108,8 +132,9 @@ class InterviewApi {
 
     @PostMapping("/sessions/{id}/transcribe")
     Interviews.Transcription transcribe(@PathVariable UUID id, @RequestPart("audio") MultipartFile audio,
+                                        @RequestParam(required=false) Integer version,
                                         HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return interviews.transcribe(owner(request, response), id, audio.getBytes());
+        return interviews.transcribe(owner(request, response), id, version, audio.getBytes());
     }
 
     @PostMapping("/sessions/{id}/speech")
@@ -129,7 +154,9 @@ class InterviewApi {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", "请检查输入内容和长度"));
     }
 
-    private UUID owner(HttpServletRequest request, HttpServletResponse response) {
+    UUID owner(HttpServletRequest request, HttpServletResponse response) {
+        var account = Accounts.current(request);
+        if (account != null) return account.id();
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {

@@ -16,8 +16,8 @@ const line = computed(() => points.value.map(p => p.x + ',' + p.y).join(' '))
   <svg v-else viewBox="0 0 680 222" class="growth-chart" role="img" aria-label="最近十场练习评分趋势">
     <defs>
       <linearGradient id="growthFill" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0%" stop-color="#b95945" stop-opacity=".3"/>
-        <stop offset="100%" stop-color="#f5ddd1" stop-opacity=".07"/>
+        <stop offset="0%" stop-color="#398268" stop-opacity=".3"/>
+        <stop offset="100%" stop-color="#d6ebdc" stop-opacity=".07"/>
       </linearGradient>
     </defs>
     <template v-for="value in [100, 75, 50, 25, 0]" :key="value">

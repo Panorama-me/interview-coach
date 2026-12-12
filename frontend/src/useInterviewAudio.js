@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue'
+import { preview } from './live'
 import { api } from './api'
 import { toMonoWave } from './audio'
 
@@ -9,7 +10,8 @@ export function useInterviewAudio(session, setDraft, showError) {
   const openingMicrophone = ref(false)
   const transcribing = ref(false)
   const elapsed = ref(0)
-  let capture, timer, microphone
+  const caption = ref('')
+  let stopPreview, capture, timer, microphone
   let disposed = false
 
   function sameRound(round) {
@@ -25,7 +27,7 @@ export function useInterviewAudio(session, setDraft, showError) {
   async function sendAudio(round, wav) {
     const audio = new FormData()
     audio.append('audio', wav, 'answer.wav')
-    const result = await api('/sessions/' + round.id + '/transcribe', { method: 'POST', body: audio })
+    const result = await api('/sessions/' + round.id + '/transcribe?version=' + round.version, { method: 'POST', body: audio })
     if (!sameRound(round)) return
     transcript.value = result
     pendingAudio.value = null
@@ -72,6 +74,7 @@ export function useInterviewAudio(session, setDraft, showError) {
         if (event.data.size) chunks.push(event.data)
       }
       recorder.onstop = () => {
+        stopPreview?.()
         clearInterval(timer)
         stream.getTracks().forEach(track => track.stop())
         if (microphone === stream) microphone = null
@@ -83,6 +86,8 @@ export function useInterviewAudio(session, setDraft, showError) {
       }
       capture = recorder
       recorder.start()
+      transcript.value = null
+      stopPreview = preview(stream, round, text => { caption.value = text })
       pendingAudio.value = null
       recordStart()
     } catch {
@@ -104,13 +109,14 @@ export function useInterviewAudio(session, setDraft, showError) {
 
   onBeforeUnmount(() => {
     disposed = true
+    stopPreview?.()
     clearInterval(timer)
     if (capture?.state === 'recording') capture.stop()
     microphone?.getTracks().forEach(track => track.stop())
   })
 
   return {
-    transcript, pendingAudio, recording, openingMicrophone, transcribing, elapsed,
+    caption, transcript, pendingAudio, recording, openingMicrophone, transcribing, elapsed,
     reset, toggleRecording, retry: () => transcribe(session.value),
   }
 }

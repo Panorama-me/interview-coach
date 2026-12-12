@@ -16,7 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -88,7 +87,7 @@ class Catalog implements ApplicationRunner {
                 ON CONFLICT (id) DO UPDATE SET title=excluded.title, content=excluded.content, source=excluded.source,
                 embedding=CASE WHEN knowledge.content=excluded.content THEN knowledge.embedding END,
                 embedding_model=CASE WHEN knowledge.content=excluded.content THEN knowledge.embedding_model END
-                """, row[1], role, row[4], "评估要点：" + row[6] + "\n参考回答：" + row[7], row[8]);
+                """, row[1], role, row[4], "面试题：" + row[5] + "\n评估要点：" + row[6] + "\n参考回答：" + row[7], row[8]);
     }
 
     Role role(String id) {
@@ -108,22 +107,6 @@ class Catalog implements ApplicationRunner {
     List<Reference> documents(String role) {
         role(role);
         return db.query("SELECT id,title,content,source FROM knowledge WHERE role=? ORDER BY id", REFERENCES, role);
-    }
-
-    List<Question> choose(String role, String practiceTopic) {
-        List<Question> candidates = questions(role);
-        if (practiceTopic != null && !practiceTopic.isBlank()) {
-            return List.of(candidates.stream().filter(q -> q.topic().equals(practiceTopic)).findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "该岗位没有这个练习考点")));
-        }
-        var chosen = new ArrayList<Question>();
-        chosen.add(candidates.getFirst());
-        for (String type : List.of("TECH", "PROJECT", "BEHAVIOR")) {
-            var typed = new ArrayList<>(candidates.stream().filter(q -> type.equals(q.kind())).toList());
-            Collections.shuffle(typed);
-            chosen.add(typed.getFirst());
-        }
-        return List.copyOf(chosen);
     }
 
     List<Reference> search(Question question, String answer) {

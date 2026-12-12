@@ -44,11 +44,13 @@ function Find-InterviewPort {
 }
 
 function Wait-InterviewReady {
-    param([string]$Url, [int]$ProcessId, [string]$ErrorLog)
-    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    param([string]$Url, [int]$ProcessId, [string]$ErrorLog, [int]$TimeoutSeconds = 60)
+    Write-Host "Checking $($Url)api/status (PID $ProcessId)..."
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $nextNotice = [DateTime]::UtcNow.AddSeconds(5)
     do {
         if (!(Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) {
-            break
+            throw "Backend exited. Check $ErrorLog and the backend log in .runtime."
         }
         try {
             $status = Invoke-RestMethod -Uri ($Url + 'api/status') -TimeoutSec 2
@@ -58,9 +60,13 @@ function Wait-InterviewReady {
         } catch {
             # Spring Boot is still starting or the listener is not ready.
         }
+        if ([DateTime]::UtcNow -ge $nextNotice) {
+            Write-Host 'Waiting for the backend and database connection...'
+            $nextNotice = [DateTime]::UtcNow.AddSeconds(5)
+        }
         Start-Sleep -Milliseconds 450
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Interview Studio did not become ready at $Url. Check $ErrorLog and the backend log in .runtime."
+    throw "No healthy response from $($Url)api/status. Check PostgreSQL and .runtime logs. To restart this backend, run .\start.cmd -Restart -SkipBuild"
 }
 
 function Open-Interview {
@@ -85,7 +91,11 @@ $launchLock = [Threading.Mutex]::new($false, ('Local\InterviewCoach-' + $project
 $locked = $false
 try {
     try {
-        $locked = $launchLock.WaitOne([TimeSpan]::FromMinutes(8))
+        $locked = $launchLock.WaitOne(0)
+        if (!$locked) {
+            Write-Host 'Another launch is in progress. Waiting for it to finish...'
+            $locked = $launchLock.WaitOne([TimeSpan]::FromSeconds(15))
+        }
     } catch [Threading.AbandonedMutexException] {
         $locked = $true
     }
@@ -93,6 +103,7 @@ try {
         throw 'Another launch is still in progress. Check its console before retrying.'
     }
 
+    Write-Host "Checking for a running backend on port $basePort and nearby ports..."
     $target = Find-InterviewPort
     $port = $target.Port
     $url = "http://127.0.0.1:$port/"
@@ -100,8 +111,17 @@ try {
     $outputLog = Join-Path $runtime "backend-$port.log"
     $errorLog = Join-Path $runtime "backend-$port.error.log"
 
+    # PostgreSQL may have stopped while the JVM is still listening.
+    if (!$env:INTERVIEW_DB_URL) {
+        Write-Host 'Checking local PostgreSQL on port 55432...'
+        $dbPassword = if ($env:INTERVIEW_DB_PASSWORD) { $env:INTERVIEW_DB_PASSWORD } else { 'interview_local' }
+        & (Join-Path $root 'scripts\start-db.ps1') -Password $dbPassword
+    } else {
+        Write-Host 'Using the database configured by INTERVIEW_DB_URL.'
+    }
+
     if ($target.ProcessId -and !$Restart) {
-        Wait-InterviewReady -Url $url -ProcessId $target.ProcessId -ErrorLog $errorLog
+        Wait-InterviewReady -Url $url -ProcessId $target.ProcessId -ErrorLog $errorLog -TimeoutSeconds 20
         Write-Host 'Reusing the running Interview Studio.'
         Open-Interview -Url $url
         return
@@ -114,15 +134,11 @@ try {
         }
     }
 
-    if (!$env:INTERVIEW_DB_URL) {
-        $dbPassword = if ($env:INTERVIEW_DB_PASSWORD) { $env:INTERVIEW_DB_PASSWORD } else { 'interview_local' }
-        & (Join-Path $root 'scripts\start-db.ps1') -Password $dbPassword
-    }
-
     if (!$SkipBuild -or !(Test-Path -LiteralPath $jar)) {
+        Write-Host 'Building the frontend and backend...'
         Push-Location (Join-Path $root 'frontend')
         try {
-            if (!(Test-Path -LiteralPath 'node_modules')) {
+            if (!(Test-Path -LiteralPath 'node_modules/echarts/package.json') -or !(Test-Path -LiteralPath 'node_modules/vite/package.json')) {
                 & npm.cmd ci --no-audit --no-fund
                 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
             }

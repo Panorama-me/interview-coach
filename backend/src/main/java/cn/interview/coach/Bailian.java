@@ -29,6 +29,7 @@ class Bailian {
     private static final String CHAT = "/compatible-mode/v1/chat/completions";
     private static final String GENERATION = "/api/v1/services/aigc/multimodal-generation/generation";
 
+    final String gateway;
     private final Settings settings;
     private final ObjectMapper json;
     private final RestClient client;
@@ -42,6 +43,7 @@ class Bailian {
             base = settings.workspaceId().isBlank() ? "https://dashscope.aliyuncs.com"
                     : "https://" + settings.workspaceId() + ".cn-beijing.maas.aliyuncs.com";
         }
+        this.gateway = base;
         this.client = createClient(base, Duration.ofSeconds(35));
         this.reportClient = createClient(base, Duration.ofSeconds(110));
     }
@@ -62,7 +64,7 @@ class Bailian {
     }
 
     JsonNode dialogue(String system, Object input, Map<String, ?> schema) {
-        return structured(client, settings.dialogueModel(), system, input, schema, false, 320);
+        return structured(client, settings.dialogueModel(), system, input, schema, false, 800);
     }
 
     JsonNode assess(String system, Object input, Map<String, ?> schema) {
@@ -170,6 +172,8 @@ class Bailian {
             };
             throw badReply(reason);
         } catch (RestClientException ex) {
+            org.slf4j.LoggerFactory.getLogger(Bailian.class).warn("Bailian request failed: {} / {}",
+                    ex.getClass().getSimpleName(), ex.getMostSpecificCause().getClass().getSimpleName());
             throw badReply("连接百炼超时或失败，请检查网络后重试");
         }
         throw badReply("百炼响应为空");

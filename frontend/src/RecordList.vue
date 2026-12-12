@@ -11,7 +11,7 @@ const roleName = id => props.roles.find(role => role.id === id)?.name || id
     <a v-for="entry in entries" :key="entry.id" class="record-row" :href="'#session/' + entry.id">
       <div class="record-name">
         <span class="record-icon" :class="entry.role"><Icon :name="entry.role === 'java' ? 'code' : 'layers'" :size="18" /></span>
-        <span><strong>{{ roleName(entry.role) }}</strong><small>{{ formatDate(entry.createdAt) }}</small></span>
+        <span><strong>{{ roleName(entry.role) }}</strong><small>{{ entry.mode || '常规' }} · {{ formatDate(entry.createdAt) }}</small></span>
       </div>
       <div class="record-result">
         <span v-if="entry.score != null"><strong>{{ entry.score }}</strong> 分</span>

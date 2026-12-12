@@ -9,6 +9,10 @@ defineEmits(['start'])
 const role = ref(props.roles[0]?.id || '')
 const documents = ref([])
 const search = ref('')
+const topic = ref('')
+const topics = computed(() => [...new Set(documents.value.map(doc => doc.title))])
+const stripLabel = (line = '') => line.replace(/^[^：]*：/, '')
+const parts = text => text.split('\n').map(stripLabel)
 const state = ref(null)
 const loading = ref(false)
 const indexing = ref(false)
@@ -18,12 +22,14 @@ let request = 0
 
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
-  return documents.value.filter(doc => (doc.title + ' ' + doc.content).toLowerCase().includes(query))
+  return documents.value.filter(doc => (!topic.value || topic.value === doc.title) && (doc.id + ' ' + doc.title + ' ' + doc.content).toLowerCase().includes(query))
 })
 
 async function loadRole(id) {
   const current = ++request
   role.value = id
+  topic.value = ''
+  search.value = ''
   documents.value = []
   loadError.value = ''
   loading.value = true
@@ -65,32 +71,42 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-heading"><h1>岗位知识库</h1><p>按考点查阅评分要点和参考回答，也可以直接做专项练习。</p></div>
+  <div class="page-heading"><h1>岗位知识库</h1><p>按岗位查找面试题，展开查看评分要点和参考回答。</p></div>
   <div class="library-toolbar">
     <div class="tabs" aria-label="知识库岗位">
       <button v-for="item in roles" :key="item.id" type="button" :aria-pressed="role === item.id"
               @click="loadRole(item.id)">{{ item.name }}</button>
     </div>
-    <label class="search"><Icon name="search" :size="19" /><input v-model="search" placeholder="搜索考点" aria-label="搜索考点" /></label>
+    <div class="filters">
+      <select aria-label="筛选考点" v-model="topic">
+        <option value="">全部考点</option><option v-for="item in topics" :key="item">{{ item }}</option>
+      </select>
+      <label class="search"><Icon name="search" :size="19" /><input v-model="search" type="search" placeholder="搜索题号或关键词" aria-label="搜索考点" /></label>
+    </div>
   </div>
 
   <div v-if="loadError" class="notice" role="alert"><Icon name="info" :size="18" />{{ loadError }}</div>
   <p v-else-if="loading" class="panel empty" role="status">正在载入考点…</p>
   <p v-else-if="!filtered.length" class="panel empty">没有找到符合条件的考点。</p>
-  <details v-for="doc in filtered" :key="doc.id" class="panel detail-row">
-    <summary><span><span class="tag doc-id">{{ doc.id }}</span>{{ doc.title }}</span><Icon name="chevron" :size="18" /></summary>
+  <div v-else class="library-list panel">
+    <div class="library-head"><span>题号</span><span>考点</span><span>面试题</span><small>共 {{ filtered.length }} 题</small></div>
+  <details v-for="doc in filtered" :key="doc.id" class="detail-row" :class="role">
+    <summary><span class="doc-id">{{ doc.id }}</span><span class="tag">{{ doc.title }}</span>
+      <span>{{ parts(doc.content)[0] }}</span><Icon name="chevron" :size="18" /></summary>
     <div class="detail-body">
-      <p class="knowledge-copy">{{ doc.content }}</p>
+      <h3>评分要点</h3><p class="knowledge-copy">{{ parts(doc.content)[1] }}</p>
+      <h3>参考回答</h3><p class="knowledge-copy">{{ parts(doc.content)[2] }}</p>
       <div class="detail-actions">
         <a v-if="doc.source.startsWith('https://')" class="text-link" :href="doc.source" target="_blank" rel="noopener noreferrer">查看参考资料 <Icon name="external" :size="15" /></a>
         <span v-else class="text-muted">{{ doc.source }}</span>
-        <button class="secondary" type="button" :disabled="starting" @click="$emit('start', role, doc.title)">
-          练习这个考点 <Icon name="arrow" :size="16" />
+        <button class="secondary" type="button" :disabled="starting" @click="$emit('start', role, doc.title, { questionId: doc.id })">
+          练习这道题 <Icon name="arrow" :size="16" />
         </button>
       </div>
     </div>
   </details>
 
+  </div>
   <details v-if="state || indexError" class="index-details">
     <summary>检索索引</summary>
     <div v-if="state" class="detail-actions">

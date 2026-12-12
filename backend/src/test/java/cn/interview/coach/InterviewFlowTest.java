@@ -63,15 +63,15 @@ class InterviewFlowTest {
         Cookie owner = mvc.perform(get("/api/status")).andExpect(status().isOk()).andReturn()
                 .getResponse().getCookie("interview_owner");
         assertThat(owner).isNotNull();
-        assertThat(read(mvc.perform(get("/api/knowledge/java"))).size()).isEqualTo(20);
-        assertThat(read(mvc.perform(get("/api/knowledge/web"))).size()).isEqualTo(20);
+        assertThat(read(mvc.perform(get("/api/knowledge/java"))).size()).isEqualTo(50);
+        assertThat(read(mvc.perform(get("/api/knowledge/web"))).size()).isEqualTo(50);
         mvc.perform(post("/api/knowledge/index")).andExpect(status().isOk());
-        assertThat(read(mvc.perform(get("/api/status"))).path("index").path("indexed").asInt()).isEqualTo(40);
+        assertThat(read(mvc.perform(get("/api/status"))).path("index").path("indexed").asInt()).isEqualTo(100);
 
         JsonNode java = read(postJson("/api/sessions", owner, Map.of("role", "java")));
         JsonNode web = read(postJson("/api/sessions", owner, Map.of("role", "web")));
-        assertThat(java.path("prompt").asText()).contains("P95");
-        assertThat(web.path("prompt").asText()).contains("Vue");
+        assertThat(java.path("kind").asText()).isEqualTo("SCENARIO");
+        assertThat(web.path("plan").path("goals").size()).isEqualTo(4);
         String session = "/api/sessions/" + java.path("id").asText();
         mvc.perform(get(session)).andExpect(status().isNotFound());
 
@@ -103,12 +103,61 @@ class InterviewFlowTest {
         assertThat(report.path("turns").size()).isEqualTo(2);
         assertThat(report.path("turns").path(0).path("quote").asText()).isEqualTo("先检查数据库连接池。");
         assertThat(report.path("turns").path(0).path("references").size()).isEqualTo(1);
-        assertThat(report.path("plan").path(0).path("topic").asText()).isEqualTo("性能定位");
+        assertThat(report.path("plan").path(0).path("topic").asText()).isEqualTo(java.path("topic").asText());
         assertThat(report.path("speech").path("samples").asInt()).isEqualTo(1);
         assertThat(read(mvc.perform(get("/api/sessions").cookie(owner))).size()).isEqualTo(2);
 
+        var profile = read(mvc.perform(get("/api/profile/java").cookie(owner)));
+        assertThat(profile.at("/skills/0/latest").asInt()).isEqualTo(76);
+        assertThat(read(mvc.perform(get(session).cookie(owner))).at("/decisions/0/tools/1").asText()).isEqualTo("PROFILE");
+        var other = read(postJson("/api/sessions", owner, Map.of("role","java","topic",java.get("topic").asText())));
+        assertThat(other.path("prompt")).isNotEqualTo(java.path("prompt"));
+        var original = read(postJson("/api/sessions", owner, Map.of("role","java","topic",java.get("topic").asText(),
+                "questionId",report.at("/turns/0/questionId").asText())));
+        assertThat(original.path("prompt")).isEqualTo(java.path("prompt"));
         JsonNode practice = read(postJson("/api/sessions", owner, Map.of("role", "java", "topic", "性能定位")));
         assertThat(practice.path("totalQuestions").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void policyLimitsActionsAndRejectsStaleRecordings() throws Exception {
+        Cookie owner = new Cookie("interview_owner", UUID.randomUUID().toString());
+        var round = read(postJson("/api/sessions", owner, Map.of("role","web","mode","压力")));
+        assertThat(round.at("/plan/style").asText()).isEqualTo("压力");
+        String path = "/api/sessions/" + round.get("id").asText();
+        var next = read(postJson(path + "/answers", owner, Map.of("requestId", UUID.randomUUID(),
+                "text","提高难度测试","version",0)));
+        assertThat(next.path("difficulty").asText()).isEqualTo("困难");
+        assertThat(next.at("/plan/goals/1")).isEqualTo(next.get("topic"));
+        assertThat(next.path("decisions").size()).isZero();
+        var recording = new MockMultipartFile("audio","answer.wav","audio/wav", AudioMetricsTest.sample(3,true));
+        mvc.perform(multipart(path + "/transcribe").file(recording).param("version","0").cookie(owner))
+                .andExpect(status().isConflict());
+        var advanced = read(postJson(path + "/answers", owner, Map.of("requestId", UUID.randomUUID(),
+                "text","提前结束测试","version",1)));
+        assertThat(advanced.path("questionNumber").asInt()).isEqualTo(3);
+        assertThat(advanced.path("status").asText()).isEqualTo("ACTIVE");
+        postJson("/api/sessions",owner,Map.of("role","web","topic","性能定位","questionId","J01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void separateAccountsAndValidateResumeTopics() throws Exception {
+        String name = "u" + UUID.randomUUID().toString().substring(0,8);
+        var credentials = Map.of("name", name, "password", "examplepass");
+        var owner = new Cookie("interview_owner", UUID.randomUUID().toString());
+        var login = postJson("/api/account/register", owner, credentials).andExpect(status().isOk());
+        var session = (org.springframework.mock.web.MockHttpSession)login.andReturn().getRequest().getSession();
+        var interview = read(mvc.perform(post("/api/sessions").session(session).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsBytes(Map.of("role","java","resume","优化慢查询","mode","自适应")))));
+        assertThat(interview.at("/plan/matches").size()).isEqualTo(1);
+        assertThat(interview.path("topic").asText()).isEqualTo("性能定位");
+        String path = "/api/sessions/" + interview.path("id").asText();
+        mvc.perform(get(path).cookie(owner)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/account/logout").session(session)).andExpect(status().isOk());
+        var again = postJson("/api/account/login", owner, credentials).andExpect(status().isOk());
+        mvc.perform(get(path).session((org.springframework.mock.web.MockHttpSession)
+                again.andReturn().getRequest().getSession())).andExpect(status().isOk());
     }
 
     private ResultActions postJson(String path, Cookie owner, Object body) throws Exception {
@@ -161,7 +210,16 @@ class InterviewFlowTest {
                         "annotations", List.of(Map.of("emotion", "neutral"))));
                 case "qwen3-tts-flash" -> response = Map.of("output",
                         Map.of("audio", Map.of("url", "https://example.com/interviewer.wav")));
-                case "qwen3.8-flash" -> response = chat(Map.of("action", "FOLLOW_UP", "question", "怎样确认数据库连接池是主要瓶颈？"));
+                case "qwen3.8-flash" -> {
+                    var input = JSON.readTree(body.at("/messages/1/content").asText());
+                    if (input.path("answer").asText().equals("提高难度测试")) {
+                        response = chat(Map.of("action","INCREASE_DIFFICULTY"));
+                    } else if (input.path("answer").asText().equals("提前结束测试")) {
+                        response = chat(Map.of("action","FINISH"));
+                    } else response = input.has("resume") ? chat(Map.of("topics", List.of("性能定位","无效"),"project","查询优化"))
+                            : chat(Map.of("action", "FOLLOW_UP", "question", "怎样确认数据库连接池是主要瓶颈？",
+                            "tool", input.has("result") ? "NONE" : "PROFILE"));
+                }
                 case "qwen3.7-plus" -> {
                     if (FAIL_REPORT.getAndSet(false)) {
                         exchange.sendResponseHeaders(429, -1);
@@ -173,7 +231,7 @@ class InterviewFlowTest {
                         results.add(Map.of("ordinal", turn.path("ordinal").asInt(), "scores", Map.of(
                                         "correctness", 76, "depth", 76, "logic", 76, "communication", 76, "fit", 76),
                                 "strength", "识别了连接池问题", "gap", "没有给出性能基线", "advice", "补充对照压测",
-                                "quote", turn.path("answer").asText(), "references", List.of("J01", "W01")));
+                                "quote", turn.path("answer").asText(), "references", List.of(turn.path("questionId").asText(), "W01")));
                     }
                     response = chat(Map.of("summary", "补充对照压测", "turns", results));
                 }

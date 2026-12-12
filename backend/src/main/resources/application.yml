@@ -1,6 +1,10 @@
 server:
   address: 127.0.0.1
   port: ${INTERVIEW_PORT:8090}
+  servlet:
+    session:
+      cookie:
+        same-site: strict
   error:
     include-message: never
 spring:

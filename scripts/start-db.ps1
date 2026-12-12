@@ -15,6 +15,7 @@ function Invoke-Checked {
 function Get-Archive {
     param([string]$Uri, [string]$Path, [string]$Hash)
     if (!(Test-Path -LiteralPath $Path) -or (Get-FileHash -LiteralPath $Path).Hash -ne $Hash) {
+        Write-Host "Downloading $(Split-Path -Leaf $Path)..."
         Invoke-Checked 'curl.exe' @('-fsSL', '--retry', '2', '--max-time', '300', $Uri, '-o', $Path)
     }
     if ((Get-FileHash -LiteralPath $Path).Hash -ne $Hash) { throw "SHA-256 mismatch for $Path" }
@@ -50,12 +51,22 @@ if (!(Test-Path -LiteralPath (Join-Path $data 'PG_VERSION'))) {
 $pgctl = Join-Path $bin 'pg_ctl.exe'
 & $pgctl -D $data status | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    Invoke-Checked $pgctl @('-D', $data, '-l', (Join-Path $runtime 'postgres.log'), '-o', "-h 127.0.0.1 -p $port", '-w', 'start')
+    # Give PostgreSQL its own console so closing start.cmd cannot shut it down.
+    # Wait for pg_ctl only. Start-Process -Wait also waits for the database server.
+    Write-Host 'Starting local PostgreSQL...'
+    $log = Join-Path $runtime 'postgres.log'
+    $ctlArgs = '-D "{0}" -l "{1}" -o "-h 127.0.0.1 -p {2}" -w -t 30 start' -f $data, $log, $port
+    $ctl = Start-Process -FilePath $pgctl -ArgumentList $ctlArgs -WindowStyle Hidden -PassThru
+    if (!$ctl.WaitForExit(35000) -or $ctl.ExitCode -ne 0) {
+        throw "PostgreSQL could not start on port $port. Check $log"
+    }
 }
 $oldPassword = $env:PGPASSWORD
+$oldTimeout = $env:PGCONNECT_TIMEOUT
 try {
     $env:PGPASSWORD = $Password
-    $params = @('-h', '127.0.0.1', '-p', "$port", '-U', 'interview')
+    $env:PGCONNECT_TIMEOUT = '5'
+    $params = @('-h', '127.0.0.1', '-p', "$port", '-U', 'interview', '-w')
     $psql = Join-Path $bin 'psql.exe'
     $exists = & $psql @params -d postgres -At -v ON_ERROR_STOP=1 -c "SELECT 1 FROM pg_database WHERE datname='interview_coach';"
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL could not be reached with the configured credentials.' }
@@ -64,4 +75,5 @@ try {
     }
 } finally {
     $env:PGPASSWORD = $oldPassword
+    $env:PGCONNECT_TIMEOUT = $oldTimeout
 }

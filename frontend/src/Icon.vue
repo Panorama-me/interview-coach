@@ -1,6 +1,21 @@
 <script setup>
 defineProps({ name: String, size: { type: Number, default: 20 } })
 const paths = {
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.25Q12 12.6 12 14m0 3v.1',
+  dice: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 4h.5v.5H7zm10 0h.5v.5H17zm-5 5h.5v.5H12zm-5 5h.5v.5H7zm10 0h.5v.5H17z',
+  user: 'M16.5 8a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M4 21a8 6 0 1 1 16 0',
+  calendar: 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4m-8 7h2m4 0h2m-8 3h2',
+  file: 'M5 4q0-2 2-2h7l5 5v13q0 2-2 2H7q-2 0-2-2zM14 2v6h5M9 12h6m-6 4h4',
+  check: 'M4 12l5 5L20 6',
+  target: 'M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 5-5m0 0V4l4-2-1 3 2 1-3 2z',
+  tune: 'M4 6h4m4 0h8M4 18h9m4 0h3M4 12h10m4 0h2M12 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0m6 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0m-1 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+  bolt: 'M14 2L4 14h7l-1 8 10-13h-7z',
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
+  grid: 'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z',
+  close: 'M6 6l12 12M6 18L18 6',
+  down: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  right: 'm9 6 6 6-6 6',
+
   conversation: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4v-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 10h10m-10 3h6',
   home: 'M3 10l9-7 9 7v10H3z M9 20v-6h6v6',
   trend: 'M3 18h18M5 15l5-5 4 2 6-7m-5 0h5v5',
