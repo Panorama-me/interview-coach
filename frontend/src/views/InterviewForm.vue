@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, toRef, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, toRef, onBeforeUnmount, nextTick, watch } from 'vue'
+import { readDraft, saveDraft } from '../drafts'
 import Icon from '../Icon.vue'
 import InterviewerPanel from '../InterviewerPanel.vue'
 import { post } from '../api'
@@ -10,7 +11,12 @@ import { useQuestionSpeech } from '../useQuestionSpeech'
 const props = defineProps({ session: Object, role: Object, working: Boolean, events: Array })
 const emit = defineEmits(['update', 'finish'])
 const error = ref('')
-const draft = ref('')
+const draft = ref(readDraft(props.session.id, props.session.version))
+const remember = ref(Boolean(draft.value))
+const storageError = ref(false)
+watch([remember, draft], ([enabled, text]) => {
+  storageError.value = !saveDraft(props.session.id, props.session.version, enabled ? text : '')
+}, { flush: 'sync' })
 const panel = ref(null)
 const focused = ref(false)
 const submitting = ref(false)
@@ -59,6 +65,7 @@ async function answer() {
       text: draft.value.trim(),
       transcriptId: transcript.value?.id,
     })
+    remember.value = false
     draft.value = ''
     requestId = null
     reset()
@@ -119,6 +126,8 @@ function finish() {
         <p v-if="recording" class="live-copy">{{ caption }}</p>
         <textarea id="answer" v-model="draft" maxlength="4500" :rows="session.plan.input === '语音' && !draft ? 3 : 6"
                   placeholder="输入你的思路，说明判断依据和验证方法…" :disabled="submitting || working || audioBusy"></textarea>
+        <label class="hint"><input v-model="remember" type="checkbox"> 在此标签页暂存本题文字草稿</label>
+        <p v-if="storageError" role="alert">无法更新暂存内容，请检查浏览器存储设置。</p>
         <p v-if="transcript" class="transcript-note" role="status">
           转写完成，可校对后提交 <span>· {{ transcript.metrics.charactersPerMinute }} 字符/分钟 · {{ transcript.metrics.longPauses }} 次长停顿</span>
         </p>

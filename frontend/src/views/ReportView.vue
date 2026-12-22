@@ -1,12 +1,23 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, shallowRef, onMounted, onBeforeUnmount, ref } from 'vue'
+import ReportPanel from '../ReportPanel.vue'
 import { api } from '../api'
 import Icon from '../Icon.vue'
 import { dimensions, emotions } from '../interview'
 
 const props = defineProps({ session: Object, report: Object, turns: Array, starting: Boolean })
 defineEmits(['practice'])
-const Radar = defineAsyncComponent(() => import('../Radar.vue'))
+const Radar = shallowRef(null)
+const chartFailed = ref(false)
+async function loadChart() {
+  chartFailed.value = false
+  try {
+    Radar.value = (await import('../Radar.vue')).default
+  } catch {
+    chartFailed.value = true
+  }
+}
+onMounted(loadChart)
 const previous = ref()
 const actions = { FOLLOW_UP: '追问', NEXT: '下一题', CLARIFY: '澄清', HINT: '提示', CHANGE_TOPIC: '换考点',
   INCREASE_DIFFICULTY: '提高难度', DECREASE_DIFFICULTY: '降低难度', FINISH: '结束面试' }
@@ -47,20 +58,26 @@ onBeforeUnmount(() => {
     <button class="secondary" @click="printReport"><Icon name="down" :size="17"/>打印 / 保存 PDF</button>
   </div>
   <div class="report-overview">
-    <section class="panel score-summary">
-      <h2>综合得分</h2>
+    <ReportPanel class="score-summary">
+      <template #title>综合得分</template>
       <p class="big-score">{{ report.totalScore }} <small>/ 100</small></p>
       <p>{{ report.summary }}</p>
-    </section>
-    <Radar class="panel" :scores="report.scores" :previous="previous?.scores" />
-    <section class="panel score-dimensions" aria-label="能力维度">
-      <h2>能力维度</h2>
+    </ReportPanel>
+    <component v-if="Radar" :is="Radar" class="panel" :scores="report.scores" :previous="previous?.scores" />
+    <div v-else class="panel radar" role="status">
+      <template v-if="chartFailed">图表加载失败，分数仍可查看。
+        <button class="text-link bare" type="button" @click="loadChart">重试加载图表</button>
+      </template>
+      <span v-else>正在加载能力图表…</span>
+    </div>
+    <ReportPanel class="score-dimensions" aria-label="能力维度">
+      <template #title>能力维度</template>
       <div v-for="([key, name], n) in dimensions" :key="key" class="score-row">
         <span>{{ name }} <small>{{ report.weights[n] }}%</small></span>
         <div class="score-track" aria-hidden="true"><span :style="{ width: report.scores[key] + '%' }"></span></div>
         <strong>{{ report.scores[key] }}</strong>
       </div>
-    </section>
+    </ReportPanel>
   </div>
 
   <section class="panel compact speech-report">

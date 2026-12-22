@@ -4,7 +4,14 @@ import Icon from '../Icon.vue'
 import { api, post } from '../api'
 
 const props = defineProps({ roles: Array, starting: Boolean })
-defineEmits(['start'])
+const emit = defineEmits(['start'])
+
+function practice(event) {
+  const button = event.target.closest('button[data-question]')
+  if (!button || !event.currentTarget.contains(button) || props.starting) return
+  const doc = filtered.value.find(item => item.id === button.dataset.question)
+  if (doc) emit('start', role.value, doc.title, { questionId: doc.id })
+}
 
 const role = ref(props.roles[0]?.id || '')
 const documents = ref([])
@@ -88,7 +95,7 @@ onMounted(() => {
   <div v-if="loadError" class="notice" role="alert"><Icon name="info" :size="18" />{{ loadError }}</div>
   <p v-else-if="loading" class="panel empty" role="status">正在载入考点…</p>
   <p v-else-if="!filtered.length" class="panel empty">没有找到符合条件的考点。</p>
-  <div v-else class="library-list panel">
+  <div v-else class="library-list panel" @click="practice">
     <div class="library-head"><span>题号</span><span>考点</span><span>面试题</span><small>共 {{ filtered.length }} 题</small></div>
   <details v-for="doc in filtered" :key="doc.id" class="detail-row" :class="role">
     <summary><span class="doc-id">{{ doc.id }}</span><span class="tag">{{ doc.title }}</span>
@@ -99,7 +106,7 @@ onMounted(() => {
       <div class="detail-actions">
         <a v-if="doc.source.startsWith('https://')" class="text-link" :href="doc.source" target="_blank" rel="noopener noreferrer">查看参考资料 <Icon name="external" :size="15" /></a>
         <span v-else class="text-muted">{{ doc.source }}</span>
-        <button class="secondary" type="button" :disabled="starting" @click="$emit('start', role, doc.title, { questionId: doc.id })">
+        <button class="secondary" type="button" :disabled="starting" :data-question="doc.id">
           练习这道题 <Icon name="arrow" :size="16" />
         </button>
       </div>

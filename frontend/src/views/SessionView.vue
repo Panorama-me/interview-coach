@@ -4,6 +4,7 @@ import Icon from '../Icon.vue'
 import InterviewForm from './InterviewForm.vue'
 import ReportView from './ReportView.vue'
 import { api, post } from '../api'
+import { saveDraft } from '../drafts'
 import { statusNames } from '../interview'
 
 const props = defineProps({ id: String, roles: Array, starting: Boolean })
@@ -19,6 +20,7 @@ const endpoint = '/sessions/' + encodeURIComponent(props.id)
 const events = ref([])
 let stream
 watch(() => session.value?.status, state => {
+  if (state && state !== 'ACTIVE') saveDraft(props.id, 0, '')
   if (!state || ['COMPLETE','FAILED'].includes(state)) {
     stream?.close()
     stream = null

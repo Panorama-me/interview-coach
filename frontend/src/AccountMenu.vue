@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import { api, post } from './api'
+import { clearDrafts } from './drafts'
 const dialog = ref()
 const user = ref('')
 const name = ref('')
@@ -19,6 +20,7 @@ async function submit() {
   try {
     const action = user.value ? 'logout' : register.value ? 'register' : 'login'
     await post('/account/' + action, user.value ? undefined : { name: name.value, password: password.value })
+    clearDrafts()
     location.hash = 'home'
     location.reload()
   } catch (e) {
